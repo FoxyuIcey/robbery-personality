@@ -5,6 +5,27 @@ html{-webkit-text-size-adjust:100%;overflow-wrap:anywhere}body{min-height:100dvh
 @media(max-width:600px){main{width:100%;padding: max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}header{gap:8px;letter-spacing:1px;font-size:11px}header button{padding:8px 12px;white-space:nowrap;font-size:13px}.hero{padding:24px 0 12px}.hero h1{font-size:clamp(46px,13vw,68px);margin:24px 0 12px}.hero img{max-height:190px}.hero .actions:first-of-type{display:grid;grid-template-columns:1fr}.actions{gap:8px;margin:16px 0}.actions button,.actions select{flex:1 1 42%;padding:12px 8px;font-size:15px}.actions .primary{flex-basis:100%}.options{gap:10px}.options button{min-height:60px;padding:14px 16px;font-size:16px;line-height:1.5}h2{font-size:24px;margin:18px 0}.progress{margin:20px 0 12px}.card{padding:14px}.card .portrait{height:clamp(200px,72vw,310px);margin-top:12px}.card h1{font-size:clamp(28px,10vw,46px)!important}.card p{font-size:15px}.card .row{gap:8px}.card .row small{font-size:11px}.qr{width:96px;height:96px;padding:5px}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.tile{padding:5px;font-size:12px}.tile img{height:auto;aspect-ratio:3/4;object-fit:cover}.tile div{font-size:48px!important;height:100px}footer{margin:20px 0 8px}.notice{min-height:48px}}
 @media(max-width:350px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:10px}.qr{width:80px;height:80px}}
 @media(prefers-reduced-motion:reduce){.fade{animation:none}.progress i{transition:none}}
+
+/* V1.7 theatrical visual system */
+:root{color-scheme:dark;--gold:#e4c48d;--line:#8a694b;--paper:#f6e9d5}
+body{background:radial-gradient(ellipse at 50% -10%,#783039 0,transparent 52%),linear-gradient(110deg,#240e15,#110e12 30%,#110e12 70%,#240e15);color:var(--paper)}
+main{position:relative;max-width:720px;padding-top:max(22px,env(safe-area-inset-top))}
+header{border-bottom:1px solid #8a694b80;padding-bottom:14px;letter-spacing:2px}header span{font-weight:700}header button{border-radius:30px;background:transparent;font-size:12px;min-height:40px}
+#app{position:relative;margin-top:18px}#app>section{position:relative;border:1px solid #8a694b65;border-radius:18px;padding:clamp(18px,4vw,36px);background:linear-gradient(155deg,#321a20d9,#171318f5 55%);box-shadow:0 16px 48px #0005;overflow:hidden}
+#app>section:before{content:"";position:absolute;inset:6px;border:1px solid #b58a522b;border-radius:13px;pointer-events:none}
+.hero>small.gold{display:inline-block;letter-spacing:4px;font-size:11px;border-bottom:1px solid #9c7952;padding:0 12px 9px}
+.hero h1{font-weight:800;letter-spacing:.06em;text-shadow:0 4px 28px #b4444460;color:#f8e9d1}
+.hero>p{color:#d9c5b4}.hero img{opacity:1;border-radius:9px;max-height:270px;object-fit:contain;background:#160f14}
+button,select{border-radius:9px;background:#2b2025;border-color:#8a694b80;transition:background .18s,border-color .18s,transform .18s}button:not(:disabled):active{transform:scale(.98)}button.primary{background:linear-gradient(110deg,#85212e,#b63d43);border-color:#d18a73;box-shadow:0 5px 20px #8b24394a}
+.hero .actions:first-of-type{padding:14px 0;border-top:1px dashed #a17b4e80;border-bottom:1px dashed #a17b4e80}
+.options{counter-reset:choice;gap:12px}.options button{position:relative;padding:17px 18px;border-left:3px solid #b48a58;background:linear-gradient(100deg,#39252b,#211a20);min-height:64px;box-shadow:0 3px 10px #0002}.options button:hover,.options button:focus-visible{background:#642b35;border-color:#edc68c}
+h2{letter-spacing:.025em;line-height:1.5}.progress{height:6px;border-radius:9px;overflow:hidden;background:#53303a}.progress i{background:linear-gradient(90deg,#a96a42,#f1d5a0);border-radius:9px}
+.notice{margin-top:10px;padding:10px 12px;border-left:2px solid #a17b4e;background:#d6b0780b;border-radius:0 6px 6px 0;line-height:1.6}.notice:empty{visibility:hidden}
+.card{border-radius:12px;background:linear-gradient(145deg,#32232a,#181419);box-shadow:0 8px 24px #0004}.portrait{border-radius:7px;border:1px solid #8a694b55}.card .row:first-child{padding-bottom:12px;border-bottom:1px solid #8a694b55}.card h2{letter-spacing:.08em}.qr{border-radius:5px}
+.tile{border-radius:9px;background:#241b22}.tile img{border-radius:5px}.tile:disabled{opacity:.65}.tile:disabled img{filter:brightness(.16) grayscale(1)}
+footer{letter-spacing:1px;line-height:1.9}button:focus-visible,select:focus-visible{outline:2px solid #f1d5a0;outline-offset:3px}
+@media(max-width:600px){#app>section{padding:20px 15px;border-radius:14px}#app>section:before{inset:4px;border-radius:10px}.hero h1{margin:20px 0 12px}.hero img{max-height:230px}.hero .actions:first-of-type{padding:12px 0}.options button{padding:15px 12px}.card{padding:12px}header{letter-spacing:1px}}
+@media(prefers-reduced-motion:reduce){button,select{transition:none}}
 </style><main><header><span>翔宇剧社 / ACT ZERO</span><button onclick="home()">返回首页</button></header><div id="app"><section class="hero"><small class="gold">一场荒诞人格实验</small><h1>你好，<br>你是谁？</h1><p>一个普通的星期二下午。<br>命运为你准备了十三份剧本。</p><p>网页正在加载。若此提示持续显示，请使用支持 JavaScript 的浏览器打开本文件。</p></section></div><footer>南开大学翔宇剧社 ·《你好，打劫》<br>娱乐性角色匹配，非心理测评</footer></main><script>const QRCode=(()=>{const m={},c={};
 m["./QR8bitByte"]=(module,exports,require)=>{
 var QRMode = require('./QRMode');
