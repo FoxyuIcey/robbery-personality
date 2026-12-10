@@ -2,6 +2,7 @@
   const endpoint = 'https://ltkqrccazhorxxsmsypr.supabase.co';
   const publishableKey = 'sb_publishable_wi9_qPfCjSC31qobFP8ItA_yexOkfUq';
   const authKey = 'theatre:auth';
+  const admissionKey = 'theatre:admission-offered';
   const entry = document.querySelector('#theatre-account');
   const dialog = document.querySelector('#account-dialog');
   const content = dialog.querySelector('#account-content');
@@ -21,6 +22,8 @@
   let pending = 0;
   let retryDelay = 1000;
   let status = '';
+  let offered = false;
+  let renderedArchive = '';
 
   const client = window.supabase?.createClient(endpoint, publishableKey, {
     auth: { storageKey: authKey, flowType: 'implicit', detectSessionInUrl: recoveryLink },
@@ -46,6 +49,8 @@
       ? message : '浏览器未能写入本机存档，进度暂留当前页面。';
     const node = content.querySelector('#account-sync');
     if (node) node.textContent = status;
+    const button = content.querySelector('#account-sync-now');
+    if (button) button.disabled = busy || Boolean(context?.running);
   }
 
   function refreshEntry() {
@@ -59,12 +64,15 @@
     retryDelay = 1000;
     const nickname = typeof user?.user_metadata?.nickname === 'string'
       ? user.user_metadata.nickname : '观众';
-    context = user ? { id: user.id, nickname, running: false, again: false } : null;
+    context = user ? {
+      id: user.id, email: user.email, nickname, createdAt: user.created_at, running: false, again: false
+    } : null;
     theatreProgress.select(user?.id || 'guest', inherit);
     if (reward) theatreProgress.apply({ collection: [reward[0]] });
     updateTheatreProgress(true);
     refreshEntry();
     if (context) {
+      rememberAdmission();
       syncStatus('正在核对云端存档…');
       queueSync(0);
     }
@@ -111,6 +119,7 @@
       if (actor === context) syncStatus('云端暂不可用，进度保存在本机，将自动重试。');
     } finally {
       actor.running = false;
+      if (actor === context) syncStatus(status);
       if (actor === context && failed) {
         queueSync(retryDelay);
         retryDelay = Math.min(retryDelay * 2, 30000);
@@ -145,7 +154,7 @@
       const cloud = theatreProgress.merge(row?.progress || {});
       const merged = theatreProgress.apply(cloud);
       updateTheatreProgress();
-      renderCollections();
+      renderArchive();
       if (row && JSON.stringify(cloud) === JSON.stringify(merged)) return;
 
       // A device may commit between SELECT and UPDATE. Match the revision of exactly
@@ -169,33 +178,62 @@
     throw new Error('Concurrent save retries exhausted');
   }
 
-  const password = (autocomplete, label = '密码') => `<label>${label}<input name="password"
+  const password = (autocomplete, label = '密码', name = 'password') => `<label>${label}<input name="${name}"
     type="password" autocomplete="${autocomplete}" required ${autocomplete === 'new-password' ? 'minlength="6"' : ''}></label>`;
   const email = '<label>邮箱<input name="email" type="email" autocomplete="email" required></label>';
-  const nickname = '<label>昵称<input name="nickname" autocomplete="nickname" maxlength="32" required></label>';
+  const nickname = (hint = '') => `<label>昵称<input name="nickname" autocomplete="nickname"
+    maxlength="32" required ${hint ? `aria-describedby="${hint}"` : ''}></label>`;
+  const backToProfile = '<button type="button" data-mode="profile">返回观众档案</button>';
+  const profile = `<section class="audience-ticket" aria-label="专属入场券">
+    <div class="ticket-details">
+      <h3>专属入场券</h3>
+      <p id="account-nickname" class="account-name"></p>
+      <dl>
+        <div><dt>观众编号</dt><dd><code id="account-number"></code></dd></div>
+        <div><dt>入场日期</dt><dd id="account-date"></dd></div>
+      </dl>
+    </div>
+    <div class="ticket-stub">
+      <span>云端存档</span>
+      <p id="account-sync" role="status"></p>
+      <button type="button" data-mode="nickname">编辑昵称</button>
+    </div>
+  </section>
+  <div id="account-collections"></div>
+  <section class="audience-section">
+    <h3>账号管理</h3>
+    <div class="account-actions">
+      <button type="button" data-mode="change-password">修改密码</button>
+      <button type="button" id="account-sync-now">手动同步存档</button>
+      <button type="button" id="account-logout">退出登录</button>
+    </div>
+  </section>`;
 
   function render(next, message = '') {
     mode = next;
+    dialog.dataset.view = mode;
+    renderedArchive = '';
     const title = dialog.querySelector('#account-title');
     let body;
     switch (mode) {
       case 'profile':
         title.textContent = '观众档案';
-        body = `<p id="account-nickname" class="account-name"></p>
-          <p id="account-sync" role="status"></p><div id="account-collections"></div>
-          <div class="account-actions"><button type="button" data-mode="nickname">修改昵称</button>
-          <button type="button" id="account-logout">退出登录</button></div>`;
+        body = profile;
         break;
       case 'nickname':
-        title.textContent = '修改昵称';
-        body = `<form>${nickname}<button class="primary" type="submit">保存昵称</button></form>
-          <button type="button" data-mode="profile">返回观众档案</button>`;
+        title.textContent = '编辑昵称';
+        body = `<form>${nickname()}<button class="primary" type="submit">保存昵称</button></form>
+          ${backToProfile}`;
         break;
       case 'signup':
         title.textContent = '入场登记';
-        body = `<form>${nickname}<p id="account-egg" class="gold" aria-live="polite"></p>
-          ${email}${password('new-password')}<button class="primary" type="submit">登记并入场</button></form>
-          <button type="button" data-mode="signin">已有账号，登录</button>`;
+        body = `<p class="admission-lead">在故事开始之前，请留下你的名字。</p>
+          <form>${nickname('account-egg')}<p id="account-egg" class="gold" aria-live="polite"></p>
+          ${email}${password('new-password')}<button class="primary" type="submit">领取入场券</button></form>
+          <div class="admission-choices">
+            <button type="button" data-mode="signin">已有入场券？登录</button>
+            <button type="button" data-guest>以游客身份入场</button>
+          </div>`;
         break;
       case 'forgot':
         title.textContent = '找回密码';
@@ -207,68 +245,141 @@
         body = `<form>${password('new-password', '新密码')}
           <button class="primary" type="submit">保存新密码</button></form>`;
         break;
+      case 'change-password':
+        title.textContent = '修改密码';
+        body = `<form>${password('current-password', '当前密码', 'current_password')}
+          ${password('new-password', '新密码')}
+          <button class="primary" type="submit">保存新密码</button></form>
+          <div class="account-actions">${backToProfile}
+          <button type="button" data-mode="forgot">找回密码</button></div>`;
+        break;
       default:
         title.textContent = '观众登录';
         body = `<form>${email}${password('current-password')}<button class="primary" type="submit">登录</button></form>
           <div class="account-actions"><button type="button" data-mode="signup">入场登记</button>
           <button type="button" data-mode="forgot">找回密码</button></div>`;
     }
-    content.innerHTML = body + '<p id="account-message" role="status"></p>';
+    const notice = '<p id="account-message" role="status"></p>';
+    content.innerHTML = mode === 'profile' ? notice + body : body + notice;
     showMessage(message);
     if (mode === 'profile') {
       content.querySelector('#account-nickname').textContent = context.nickname;
+      content.querySelector('#account-number').textContent = context.id;
+      const date = new Date(context.createdAt);
+      if (Number.isFinite(date.getTime())) {
+        const time = document.createElement('time');
+        time.dateTime = context.createdAt;
+        time.textContent = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'long' }).format(date);
+        content.querySelector('#account-date').append(time);
+      } else {
+        content.querySelector('#account-date').textContent = '暂无记录';
+      }
+      renderArchive();
       syncStatus(status);
-      renderCollections();
     }
     if (mode === 'nickname') content.querySelector('input').value = context.nickname;
-    if (dialog.open) (content.querySelector('input') || title).focus();
+    if (dialog.open) focusDialog();
   }
 
-  function renderCollections() {
+  function focusDialog(useTitle) {
+    dialog.scrollTop = 0;
+    const target = (!useTitle && content.querySelector('input')) || dialog.querySelector('#account-title');
+    target.focus({ preventScroll: true });
+  }
+
+  function renderArchive() {
     const root = content.querySelector('#account-collections');
     if (!root) return;
-    const details = [
-      ['角色图鉴', R.slice(0, 14).filter(role => collection.has(role[0])).map(role => role[1]), 14, 'gallery'],
-      ['失物收藏', lootNames.filter((_, i) => loot.has(i)), lootNames.length, 'archive'],
-      ['隐藏结局', endingNames.filter((_, i) => ends.has(i)), endingNames.length, 'archive'],
-      ['平行剧场结局', parallelStories.flatMap((story, i) => story[3]
-        .filter((_, j) => parallelRead.has(i + ':' + j)).map(choice => choice[1])), 18],
-      ['改戏记录', rwRuns.map(run => actOne[run.path.at(-1)]?.[0]).filter(Boolean), null, 'rewrite']
+    const roles = R.slice(0, 14).filter(role => collection.has(role[0]));
+    const items = lootNames.filter((_, i) => loot.has(i));
+    const endings = endingNames.filter((_, i) => ends.has(i));
+    const alternate = parallelStories.flatMap((story, i) => story[3]
+      .filter((_, j) => parallelRead.has(i + ':' + j)).map(choice => choice[1]));
+    const reading = R.slice(0, 13).filter(role => read19.has(role[0])).map(role => role[1]);
+    const viewing = theatreProgress.snapshot().seen;
+    const totals = [
+      ['已解锁角色', roles.length], ['已收藏失物', items.length],
+      ['已探索结局', endings.length + alternate.length], ['已阅读档案', reading.length],
+      ['已探索世界线', rwRuns.length]
     ];
-    const fragment = document.createDocumentFragment();
-    for (const [label, items, total, destination] of details) {
-      const section = document.createElement('section');
-      section.className = 'account-summary';
-      const heading = document.createElement('h3');
-      heading.textContent = label + ' · ' + items.length + (total === null ? '' : '/' + total);
-      const names = document.createElement('p');
-      names.textContent = items.length ? items.join('、') : '尚未探索';
-      section.append(heading, names);
-      if (destination && items.length) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.dataset.destination = destination;
-        button.textContent = '查看' + label;
-        section.append(button);
-      }
-      fragment.append(section);
+    const names = list => list.length ? list.map(rwEsc).join('、') : '暂无记录';
+    const sectionLink = (label, destination) =>
+      `<button class="archive-link" type="button" data-destination="${destination}">${label}<span aria-hidden="true"> →</span></button>`;
+    const markup = `
+      <section class="audience-section">
+        <h3>探索概览</h3>
+        <dl class="audience-totals">${totals.map(([label, count]) =>
+          `<div><dt>${label}</dt><dd>${count}</dd></div>`).join('')}</dl>
+      </section>
+      <section class="audience-section">
+        <h3>个人探索档案</h3>
+        <div class="audience-archive">
+          <article>
+            <h4>${sectionLink('角色图鉴', 'gallery')}</h4>
+            ${roles.length ? `<ul class="audience-portraits">${roles.map(role =>
+              `<li><button type="button" data-role="${R.indexOf(role)}">${image(role, 'archive-portrait')}
+              <span>${rwEsc(role[1])}</span></button></li>`).join('')}</ul>`
+              : '<p>尚未解锁角色。</p>'}
+          </article>
+          <article>
+            <h4>${sectionLink('失物招领', 'loot')}</h4>
+            ${items.length ? `<ul class="archive-loot">${items.map(item => `<li>${rwEsc(item)}</li>`).join('')}</ul>`
+              : '<p>尚未收藏失物。</p>'}
+          </article>
+          <article>
+            <h4>${sectionLink('命运树', 'rewrite')}</h4>
+            ${rwRuns.length ? rewriteTree() : '<p>尚未探索世界线。</p>'}
+          </article>
+          <article>
+            <h4>${sectionLink('观剧记录', 'reading')}</h4>
+            <dl class="audience-records">
+              <div><dt>观演状态</dt><dd>${viewing === undefined ? '暂无记录' : viewing ? '已观演' : '尚未观演'}</dd></div>
+              <div><dt>已阅读角色</dt><dd>${names(reading)}</dd></div>
+              <div><dt>${sectionLink('隐藏结局', 'endings')}</dt><dd>${names(endings)}</dd></div>
+              <div><dt>平行剧场结局</dt><dd>${names(alternate)}</dd></div>
+            </dl>
+          </article>
+        </div>
+      </section>`;
+    if (renderedArchive !== markup) {
+      const focused = root.contains(document.activeElement) ? document.activeElement.dataset : null;
+      const select = focused && (focused.destination ? `[data-destination="${focused.destination}"]`
+        : focused.role ? `[data-role="${focused.role}"]` : null);
+      root.innerHTML = markup;
+      renderedArchive = markup;
+      if (select) root.querySelector(select)?.focus({ preventScroll: true });
     }
-    if (root.textContent !== fragment.textContent) root.replaceChildren(fragment);
   }
 
   function showMessage(message) {
     content.querySelector('#account-message').textContent = message;
   }
 
-  function open(next, message) {
+  function rememberAdmission() {
+    offered = true;
+    try { sessionStorage.setItem(admissionKey, '1'); } catch { /* Remember in memory for this page. */ }
+  }
+
+  function offerAdmission(message) {
+    if (context || dialog.open || offered) return;
+    try { if (sessionStorage.getItem(admissionKey)) return; } catch { /* Use the in-memory flag. */ }
+    open('signup', message, true);
+  }
+
+  function open(next, message, automatically = false) {
+    rememberAdmission();
     render(next, message);
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      dialog.showModal();
+      focusDialog(automatically);
+    }
   }
 
   function setBusy(value) {
     busy = value;
     for (const button of dialog.querySelectorAll('button')) button.disabled = value;
     dialog.toggleAttribute('aria-busy', value);
+    syncStatus(status);
   }
 
   function explain(error) {
@@ -278,6 +389,8 @@
       user_already_exists: '该邮箱已有账号，请登录或找回密码。',
       email_address_invalid: '请检查邮箱地址。',
       weak_password: '密码未满足安全要求，请换一个更长、更复杂的密码。',
+      invalid_current_password: '当前密码有误，请再试一次。',
+      reauthentication_needed: '请重新登录后再修改密码。',
       same_password: '请使用一个不同于旧密码的新密码。',
       otp_expired: '重置链接已过期，请重新申请。',
       email_address_not_authorized: '邮件服务暂无法向该邮箱发送重置邮件。',
@@ -291,6 +404,7 @@
     !ready ? (client ? '正在连接账号服务，请稍候。' : '账号服务暂不可用，你仍可以游客身份探索。') : ''));
   dialog.querySelector('.account-close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+  dialog.addEventListener('close', () => { if (!dialog.open) content.replaceChildren(); });
   content.addEventListener('input', event => {
     if (mode !== 'signup' || event.target.name !== 'nickname') return;
     const role = reservedName(event.target.value);
@@ -301,10 +415,21 @@
     const button = event.target.closest('button');
     if (!button || busy) return;
     if (button.dataset.mode) render(button.dataset.mode);
+    if (button.hasAttribute('data-guest')) dialog.close();
+    if (button.hasAttribute('data-role')) {
+      dialog.close();
+      openTile(Number(button.dataset.role));
+    }
     if (button.dataset.destination) {
       dialog.close();
-      ({ gallery, archive, rewrite: rwArchive })[button.dataset.destination]();
+      const pages = {
+        gallery, reading: readingRoom, rewrite: rwArchive,
+        loot: () => openArchiveSection('archive-loot'),
+        endings: () => openArchiveSection('archive-endings')
+      };
+      pages[button.dataset.destination]();
     }
+    if (button.id === 'account-sync-now') queueSync(0);
     if (button.id !== 'account-logout') return;
     setBusy(true);
     recovering = false;
@@ -350,7 +475,8 @@
           }
           const reward = reservedName(displayName);
           adopt(result.session, { inherit: true, reward });
-          render('profile', reward ? '✦ 已解锁角色：' + reward[1] : '入场登记完成。');
+          dialog.close();
+          entry.focus({ preventScroll: true });
           break;
         }
         case 'signin': {
@@ -372,6 +498,21 @@
           recovering = false;
           render('profile', '密码已更新。');
           break;
+        case 'change-password': {
+          if (!actor?.email || actor !== context) throw new Error('Missing account session');
+          const currentPassword = data.get('current_password');
+          // Supabase can ignore current_password when the project setting is disabled.
+          const verified = await client.auth.signInWithPassword({ email: actor.email, password: currentPassword });
+          if (actor !== context) break;
+          if (verified.error?.code === 'invalid_credentials') {
+            showMessage('当前密码有误，请再试一次。');
+            break;
+          }
+          unpack(verified);
+          unpack(await client.auth.updateUser({ current_password: currentPassword, password: credentials.password }));
+          if (actor === context) render('profile', '密码已更新。');
+          break;
+        }
         case 'nickname': {
           const profile = unpack(await client.from('profiles').upsert({ id: actor.id, nickname: displayName },
             { onConflict: 'id' }).select('nickname').single());
@@ -389,7 +530,10 @@
     }
   });
 
-  if (!client) return;
+  if (!client) {
+    offerAdmission('账号服务暂不可用，你仍可以游客身份探索。');
+    return;
+  }
 
   client.auth.onAuthStateChange((event, session) => {
     if (!ready || (busy && event !== 'SIGNED_OUT')) return;
@@ -415,12 +559,15 @@
       else open('forgot', '重置链接已失效，请重新申请。');
     } else if (dialog.open) {
       render(context ? 'profile' : mode);
+    } else {
+      offerAdmission();
     }
   }
-  initialize();
+  initialize().catch(() => offerAdmission('账号服务暂不可用，你仍可以游客身份探索。'));
 
   window.addEventListener('theatre-progress-dirty', () => {
     syncStatus('有本机进度待同步…');
+    renderArchive();
     queueSync();
   });
   window.addEventListener('online', () => queueSync(0));
@@ -435,7 +582,7 @@
     if (event.key === theatreProgress.prefix + (context?.id || 'guest')) {
       theatreProgress.apply();
       updateTheatreProgress();
-      renderCollections();
+      renderArchive();
       queueSync();
     }
   });
